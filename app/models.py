@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_login import UserMixin
 from app import db
@@ -25,10 +25,10 @@ class User(UserMixin, db.Model):
         return check_password_hash(self.password_hash, password)
     
     def get_completion_rate(self):
-        total = self.tasks.filter(TaskAssignment.status != 'pending').count()
+        total = self.tasks.count()
         if total == 0:
             return 1.0
-        completed = self.tasks.filter(TaskAssignment.status == 'completed').count()
+        completed = self.tasks.filter_by(status='completed').count()
         return completed / total
     
     def to_dict(self):
@@ -77,18 +77,86 @@ class Task(db.Model):
     
     def get_urgency_score(self):
         if not self.deadline:
-            return 1.0
+            return 0.0
         now = datetime.utcnow()
         time_left = (self.deadline - now).total_seconds() / 3600
+        
         if time_left <= 0:
-            return 5.0
+            return 1.0
         elif time_left <= 24:
-            return 4.0
+            return 0.8
         elif time_left <= 48:
-            return 3.0
+            return 0.6
         elif time_left <= 72:
-            return 2.0
-        return 1.0
+            return 0.4
+        elif time_left <= 168:
+            return 0.2
+        return 0.0
+    
+    def get_next_deadline(self):
+        if not self.is_recurring or not self.deadline:
+            return None
+        
+        pattern = self.recurrence_pattern
+        interval = self.recurrence_interval or 1
+        current_deadline = self.deadline
+        
+        if pattern == 'daily':
+            return current_deadline + timedelta(days=interval)
+        elif pattern == 'weekly':
+            return current_deadline + timedelta(weeks=interval)
+        elif pattern == 'biweekly':
+            return current_deadline + timedelta(weeks=2 * interval)
+        elif pattern == 'monthly':
+            new_month = current_deadline.month + interval
+            new_year = current_deadline.year
+            if new_month > 12:
+                new_year += new_month // 12
+                new_month = new_month % 12
+                if new_month == 0:
+                    new_month = 12
+            
+            try:
+                return current_deadline.replace(year=new_year, month=new_month)
+            except ValueError:
+                if new_month == 2:
+                    if new_year % 4 == 0 and (new_year % 100 != 0 or new_year % 400 == 0):
+                        max_day = 29
+                    else:
+                        max_day = 28
+                    return current_deadline.replace(year=new_year, month=new_month, day=min(current_deadline.day, max_day))
+                else:
+                    max_day = 30 if new_month in [4, 6, 9, 11] else 31
+                    return current_deadline.replace(year=new_year, month=new_month, day=min(current_deadline.day, max_day))
+        
+        return current_deadline
+    
+    def create_recurring_copy(self, commit=True):
+        if not self.is_recurring:
+            return None
+        
+        next_deadline = self.get_next_deadline()
+        if not next_deadline:
+            return None
+        
+        new_task = Task(
+            family_id=self.family_id,
+            name=self.name,
+            description=self.description,
+            estimated_time=self.estimated_time,
+            priority=self.priority,
+            is_recurring=self.is_recurring,
+            recurrence_pattern=self.recurrence_pattern,
+            recurrence_interval=self.recurrence_interval,
+            deadline=next_deadline
+        )
+        
+        db.session.add(new_task)
+        
+        if commit:
+            db.session.commit()
+        
+        return new_task
     
     def to_dict(self):
         return {

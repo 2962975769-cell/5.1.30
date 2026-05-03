@@ -165,6 +165,24 @@ def complete_task(assignment_id):
     assignment.status = 'completed'
     assignment.completed_at = datetime.utcnow()
     
+    new_task = None
+    if assignment.task and assignment.task.is_recurring:
+        new_task = assignment.task.create_recurring_copy(commit=False)
+        
+        if new_task:
+            existing_assignment = TaskAssignment.query.filter_by(
+                task_id=assignment.task.id,
+                user_id=assignment.user_id
+            ).first()
+            
+            if existing_assignment:
+                new_assignment = TaskAssignment(
+                    task_id=new_task.id,
+                    user_id=existing_assignment.user_id,
+                    status='assigned'
+                )
+                db.session.add(new_assignment)
+    
     db.session.commit()
     
     socketio.emit('task_completed', {
@@ -174,7 +192,17 @@ def complete_task(assignment_id):
         'username': current_user.username
     }, room=f'family_{current_user.family_id}')
     
-    flash('任务已标记为完成！', 'success')
+    if new_task:
+        socketio.emit('recurring_task_created', {
+            'task_id': new_task.id,
+            'task_name': new_task.name,
+            'deadline': new_task.deadline.isoformat() if new_task.deadline else None
+        }, room=f'family_{current_user.family_id}')
+        
+        flash(f'任务已完成！已自动创建下一周期任务：{new_task.name}', 'success')
+    else:
+        flash('任务已标记为完成！', 'success')
+    
     return redirect(url_for('main.dashboard'))
 
 @tasks.route('/assignments/<int:assignment_id>/exchange', methods=['POST'])

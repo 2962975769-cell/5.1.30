@@ -280,3 +280,57 @@ def accept_exchange(exchange_id):
         return jsonify({'success': True})
     
     return jsonify({'error': 'Assignment not found'}), 404
+
+@api.route('/exchanges/<int:exchange_id>/decline', methods=['POST'])
+@login_required
+def decline_exchange(exchange_id):
+    exchange = TaskExchange.query.get_or_404(exchange_id)
+    
+    if exchange.status != 'pending':
+        return jsonify({'error': 'Exchange not available'}), 400
+    
+    if exchange.from_user_id == current_user.id:
+        exchange.status = 'cancelled'
+    else:
+        exchange.status = 'declined'
+    
+    if exchange.from_assignment:
+        exchange.from_assignment.is_exchangeable = False
+    
+    db.session.commit()
+    
+    from app import socketio
+    socketio.emit('exchange_declined', {
+        'exchange_id': exchange.id,
+        'from_user_id': exchange.from_user_id,
+        'declined_by': current_user.id,
+        'status': exchange.status
+    }, room=f'family_{current_user.family_id}')
+    
+    return jsonify({'success': True, 'status': exchange.status})
+
+@api.route('/exchanges/<int:exchange_id>/cancel', methods=['POST'])
+@login_required
+def cancel_exchange(exchange_id):
+    exchange = TaskExchange.query.get_or_404(exchange_id)
+    
+    if exchange.status != 'pending':
+        return jsonify({'error': 'Exchange not available'}), 400
+    
+    if exchange.from_user_id != current_user.id:
+        return jsonify({'error': 'Not authorized to cancel this exchange'}), 403
+    
+    exchange.status = 'cancelled'
+    
+    if exchange.from_assignment:
+        exchange.from_assignment.is_exchangeable = False
+    
+    db.session.commit()
+    
+    from app import socketio
+    socketio.emit('exchange_cancelled', {
+        'exchange_id': exchange.id,
+        'from_user_id': exchange.from_user_id
+    }, room=f'family_{current_user.family_id}')
+    
+    return jsonify({'success': True})

@@ -53,6 +53,41 @@ def dashboard():
         
         if latest_metric:
             stats['fairness_index'] = latest_metric.fairness_index
+        else:
+            members = list(family.members.all())
+            workloads = []
+            for member in members:
+                member_assignments = TaskAssignment.query.filter_by(
+                    user_id=member.id,
+                    status='completed'
+                ).all()
+                total_time = sum(a.task.estimated_time for a in member_assignments if a.task)
+                workloads.append(total_time)
+            
+            if sum(workloads) == 0:
+                stats['fairness_index'] = 1.0
+            else:
+                import json
+                mean = sum(workloads) / len(workloads)
+                variance = sum((w - mean) ** 2 for w in workloads) / len(workloads)
+                max_workload = max(workloads) if workloads else 1
+                
+                if max_workload == 0:
+                    stats['fairness_index'] = 1.0
+                else:
+                    cv = (variance ** 0.5) / mean if mean > 0 else 0
+                    stats['fairness_index'] = max(0, 1 - cv)
+                
+                metric = FairnessMetric(
+                    family_id=family.id,
+                    fairness_index=stats['fairness_index'],
+                    workload_distribution=json.dumps({
+                        'members': [m.username for m in members],
+                        'workloads': workloads
+                    })
+                )
+                db.session.add(metric)
+                db.session.commit()
     
     recent_messages = []
     if family:
