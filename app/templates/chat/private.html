@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+
+{% block title %}与 {{ recipient.username }} 私聊 - 家庭任务协作助手{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-lg-4 mb-4 mb-lg-0">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-person"></i> 聊天对象</h5>
+            </div>
+            <div class="card-body">
+                <div class="text-center mb-4">
+                    <div class="user-avatar mx-auto mb-3" style="width: 80px; height: 80px; font-size: 2rem;">
+                        {{ recipient.username[0].upper() }}
+                    </div>
+                    <h5>{{ recipient.username }}</h5>
+                    <p class="text-muted small">{{ recipient.email }}</p>
+                    {% if recipient.is_admin %}
+                    <span class="badge bg-primary"><i class="bi bi-award"></i> 家庭管理员</span>
+                    {% endif %}
+                </div>
+                
+                <hr>
+                
+                <h6 class="mb-3"><i class="bi bi-graph-up"></i> 统计数据</h6>
+                <div class="row text-center">
+                    <div class="col-6 mb-2">
+                        <div class="fs-4 text-primary" id="statCompleted">--</div>
+                        <div class="small text-muted">已完成任务</div>
+                    </div>
+                    <div class="col-6 mb-2">
+                        <div class="fs-4 text-success" id="statRate">--</div>
+                        <div class="small text-muted">完成率</div>
+                    </div>
+                </div>
+                
+                <hr>
+                
+                <a href="{{ url_for('chat.index') }}" class="btn btn-outline-secondary w-100">
+                    <i class="bi bi-arrow-left"></i> 返回群聊
+                </a>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-8">
+        <div class="card chat-container">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center">
+                    <div class="user-avatar me-3" style="width: 40px; height: 40px;">
+                        {{ recipient.username[0].upper() }}
+                    </div>
+                    <div>
+                        <strong>{{ recipient.username }}</strong>
+                        <div class="small text-muted">私聊</div>
+                    </div>
+                </div>
+                <div>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="loadMessages()">
+                        <i class="bi bi-arrow-clockwise"></i> 刷新
+                    </button>
+                </div>
+            </div>
+            
+            <div class="chat-messages" id="chatMessages">
+                <div class="text-center py-5 text-muted">
+                    <i class="bi bi-chat-dots" style="font-size: 3rem;"></i>
+                    <p class="mt-2">加载消息中...</p>
+                </div>
+            </div>
+            
+            <div class="typing-indicator" id="typingIndicator" style="display: none;">
+                <i class="bi bi-three-dots"></i> {{ recipient.username }} 正在输入...
+            </div>
+            
+            <div class="chat-input">
+                <div class="flex-grow-1">
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="messageInput" placeholder="输入消息..." 
+                            onkeypress="handleKeyPress(event)">
+                        <button class="btn btn-outline-secondary" type="button" onclick="insertEmoji('😊')">😊</button>
+                    </div>
+                </div>
+                <button class="btn btn-primary" type="button" onclick="sendMessage()">
+                    <i class="bi bi-send"></i> 发送
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+    const recipientId = {{ recipient.id }};
+    let typingTimeout = null;
+    let isTyping = false;
+    
+    function initPrivateChat() {
+        if (socket) {
+            const userIds = [{{ current_user.id }}, recipientId].sort();
+            const room = `private_${userIds[0]}_${userIds[1]}`;
+            
+            socket.emit('join_private_chat', { recipient_id: recipientId });
+            
+            socket.on('new_private_message', (message) => {
+                if (message.sender_id === recipientId || message.sender_id === {{ current_user.id }}) {
+                    addMessage(message);
+                }
+            });
+        }
+        
+        loadMessages();
+        loadStats();
+    }
+    
+    async function loadMessages() {
+        try {
+            const response = await fetch(`/chat/private/history/${recipientId}?limit=50`);
+            const messages = await response.json();
+            
+            const container = document.getElementById('chatMessages');
+            
+            if (messages.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-5 text-muted">
+                        <i class="bi bi-chat-dots" style="font-size: 3rem;"></i>
+                        <p class="mt-2">还没有消息，开始聊天吧</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = '';
+            messages.forEach(msg => {
+                addMessage(msg, false);
+            });
+            
+            scrollToBottom();
+        } catch (error) {
+            console.error('Failed to load messages:', error);
+        }
+    }
+    
+    async function loadStats() {
+        try {
+            const response = await fetch('/api/assignments?status=all');
+            const allAssignments = await response.json();
+            
+            const userAssignments = allAssignments.filter(a => a.user_id === recipientId);
+            const completed = userAssignments.filter(a => a.status === 'completed').length;
+            const totalForRate = userAssignments.filter(a => a.status !== 'pending').length;
+            const rate = totalForRate > 0 ? Math.round((completed / totalForRate) * 100) : 100;
+            
+            document.getElementById('statCompleted').textContent = completed;
+            document.getElementById('statRate').textContent = rate + '%';
+        } catch (error) {
+            console.error('Failed to load stats:', error);
+        }
+    }
+    
+    function addMessage(message, scroll = true) {
+        const container = document.getElementById('chatMessages');
+        
+        if (container.querySelector('.text-center')) {
+            container.innerHTML = '';
+        }
+        
+        const isSent = message.sender_id === {{ current_user.id }};
+        const messageHtml = `
+            <div class="chat-message ${isSent ? 'sent' : ''}">
+                <div class="user-avatar" style="width: 36px; height: 36px; font-size: 0.7rem; flex-shrink: 0;">
+                    ${message.sender_name ? message.sender_name[0].toUpperCase() : '?'}
+                </div>
+                <div class="message-content">
+                    ${!isSent ? `<div class="small fw-bold mb-1" style="opacity: 0.8;">${message.sender_name || '未知'}</div>` : ''}
+                    <div>${message.content}</div>
+                    <div class="small text-muted mt-1" style="opacity: 0.6;">
+                        ${formatTime(message.created_at)}
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        container.insertAdjacentHTML('beforeend', messageHtml);
+        
+        if (scroll) {
+            scrollToBottom();
+        }
+    }
+    
+    function sendMessage() {
+        const input = document.getElementById('messageInput');
+        const content = input.value.trim();
+        
+        if (!content) return;
+        
+        if (socket) {
+            socket.emit('send_private_message', {
+                recipient_id: recipientId,
+                content: content
+            });
+            
+            const tempMessage = {
+                sender_id: {{ current_user.id }},
+                sender_name: '{{ current_user.username }}',
+                content: content,
+                created_at: new Date().toISOString()
+            };
+            addMessage(tempMessage);
+        }
+        
+        input.value = '';
+        stopTyping();
+    }
+    
+    function handleKeyPress(event) {
+        if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault();
+            sendMessage();
+        } else {
+            startTyping();
+        }
+    }
+    
+    function startTyping() {
+        if (!isTyping && socket) {
+            socket.emit('typing', { is_typing: true });
+            isTyping = true;
+        }
+        
+        if (typingTimeout) {
+            clearTimeout(typingTimeout);
+        }
+        
+        typingTimeout = setTimeout(stopTyping, 2000);
+    }
+    
+    function stopTyping() {
+        if (isTyping && socket) {
+            socket.emit('typing', { is_typing: false });
+            isTyping = false;
+        }
+        
+        if (typingTimeout) {
+            clearTimeout(typingTimeout);
+            typingTimeout = null;
+        }
+    }
+    
+    function scrollToBottom() {
+        const container = document.getElementById('chatMessages');
+        container.scrollTop = container.scrollHeight;
+    }
+    
+    function formatTime(timestamp) {
+        const date = new Date(timestamp);
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const messageDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+        
+        const hours = date.getHours().toString().padStart(2, '0');
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+        
+        if (messageDate.getTime() === today.getTime()) {
+            return `${hours}:${minutes}`;
+        } else if (messageDate.getTime() === today.getTime() - 86400000) {
+            return `昨天 ${hours}:${minutes}`;
+        } else {
+            return `${date.getMonth() + 1}/${date.getDate()} ${hours}:${minutes}`;
+        }
+    }
+    
+    function insertEmoji(emoji) {
+        const input = document.getElementById('messageInput');
+        input.value += emoji;
+        input.focus();
+    }
+    
+    document.addEventListener('DOMContentLoaded', () => {
+        initPrivateChat();
+        
+        const messageInput = document.getElementById('messageInput');
+        messageInput.addEventListener('input', startTyping);
+        messageInput.addEventListener('blur', stopTyping);
+    });
+</script>
+{% endblock %}
+{% endblock %}

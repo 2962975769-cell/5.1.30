@@ -1,0 +1,386 @@
+{% extends "base.html" %}
+
+{% block title %}共享日历 - 家庭任务协作助手{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-lg-9">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <div>
+                    <button class="btn btn-outline-secondary btn-sm me-2" onclick="changeMonth(-1)">
+                        <i class="bi bi-chevron-left"></i>
+                    </button>
+                    <strong id="currentMonth" class="mx-2">2024年1月</strong>
+                    <button class="btn btn-outline-secondary btn-sm ms-2" onclick="changeMonth(1)">
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
+                    <button class="btn btn-outline-primary btn-sm ms-3" onclick="goToToday()">
+                        今天
+                    </button>
+                </div>
+                <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addEventModal">
+                    <i class="bi bi-plus-circle"></i> 添加事件
+                </button>
+            </div>
+            <div class="card-body">
+                <div class="calendar-grid mb-3">
+                    <div class="text-center text-muted small py-2">日</div>
+                    <div class="text-center text-muted small py-2">一</div>
+                    <div class="text-center text-muted small py-2">二</div>
+                    <div class="text-center text-muted small py-2">三</div>
+                    <div class="text-center text-muted small py-2">四</div>
+                    <div class="text-center text-muted small py-2">五</div>
+                    <div class="text-center text-muted small py-2">六</div>
+                </div>
+                <div class="calendar-grid" id="calendarGrid">
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-3">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-info-circle"></i> 日历说明</h5>
+            </div>
+            <div class="card-body small">
+                <p class="text-muted mb-3">
+                    系统会根据您的日历事件分析您的空闲时间，并在智能分配任务时优先考虑空闲时段。
+                </p>
+                <div class="mb-2">
+                    <span class="badge bg-primary">蓝色事件</span> = 忙碌时段
+                </div>
+                <div class="mb-2">
+                    <span class="badge bg-success">绿色事件</span> = 空闲时段
+                </div>
+                <div class="mb-2">
+                    <span class="badge bg-warning">黄色边框</span> = 今天
+                </div>
+            </div>
+        </div>
+        
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-clock"></i> 今日事件</h5>
+            </div>
+            <div class="card-body" id="todayEvents">
+                <div class="text-center py-3 text-muted">
+                    <i class="bi bi-calendar-event" style="font-size: 2rem;"></i>
+                    <p class="mt-2 mb-0">暂无今日事件</p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-magic"></i> 智能分析</h5>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span>本周空闲时间</span>
+                        <strong id="freeTimeHours">0小时</strong>
+                    </div>
+                    <div class="progress">
+                        <div class="progress-bar" id="freeTimeProgress" style="width: 50%;"></div>
+                    </div>
+                </div>
+                <div class="alert alert-info small">
+                    <i class="bi bi-info-circle"></i> 系统将在任务分配时优先考虑您的空闲时段
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="addEventModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-calendar-plus"></i> 添加日历事件</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="eventForm">
+                    <div class="mb-3">
+                        <label for="eventTitle" class="form-label">事件名称</label>
+                        <input type="text" class="form-control" id="eventTitle" name="title" required placeholder="例如：工作、约会、休息">
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="eventStart" class="form-label">开始时间</label>
+                            <input type="datetime-local" class="form-control" id="eventStart" name="start_time" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="eventEnd" class="form-label">结束时间</label>
+                            <input type="datetime-local" class="form-control" id="eventEnd" name="end_time" required>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">时段类型</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="is_busy" id="isBusy" value="true" checked>
+                            <label class="form-check-label" for="isBusy">
+                                <i class="bi bi-x-circle text-danger"></i> 忙碌时段（无法分配任务）
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="is_busy" id="isFree" value="false">
+                            <label class="form-check-label" for="isFree">
+                                <i class="bi bi-check-circle text-success"></i> 空闲时段（优先分配）
+                            </label>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveEvent()">
+                    <i class="bi bi-save"></i> 保存事件
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+    let currentDate = new Date();
+    let events = [];
+    
+    async function loadEvents() {
+        try {
+            const year = currentDate.getFullYear();
+            const month = currentDate.getMonth();
+            const start = new Date(year, month, 1).toISOString();
+            const end = new Date(year, month + 1, 0).toISOString();
+            
+            const response = await fetch(`/api/calendar/events?start=${start}&end=${end}`);
+            events = await response.json();
+            
+            renderCalendar();
+            renderTodayEvents();
+            calculateFreeTime();
+        } catch (error) {
+            console.error('Failed to load events:', error);
+        }
+    }
+    
+    function renderCalendar() {
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth();
+        
+        const monthNames = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+        document.getElementById('currentMonth').textContent = `${year}年${monthNames[month]}`;
+        
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const today = new Date();
+        
+        const grid = document.getElementById('calendarGrid');
+        grid.innerHTML = '';
+        
+        for (let i = 0; i < firstDay; i++) {
+            const cell = document.createElement('div');
+            cell.className = 'calendar-day';
+            cell.style.opacity = '0.3';
+            grid.appendChild(cell);
+        }
+        
+        for (let day = 1; day <= daysInMonth; day++) {
+            const cell = document.createElement('div');
+            cell.className = 'calendar-day';
+            
+            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            const isToday = today.getFullYear() === year && 
+                           today.getMonth() === month && 
+                           today.getDate() === day;
+            
+            if (isToday) {
+                cell.classList.add('today');
+            }
+            
+            const dayEvents = events.filter(e => {
+                const eventDate = new Date(e.start_time);
+                return eventDate.getFullYear() === year &&
+                       eventDate.getMonth() === month &&
+                       eventDate.getDate() === day;
+            });
+            
+            let eventsHtml = '';
+            dayEvents.slice(0, 3).forEach(event => {
+                const startTime = new Date(event.start_time);
+                const timeStr = startTime.getHours().toString().padStart(2, '0') + ':' + 
+                               startTime.getMinutes().toString().padStart(2, '0');
+                const bgClass = event.is_busy ? 'bg-primary' : 'bg-success';
+                eventsHtml += `<div class="calendar-event ${bgClass}">${timeStr} ${event.title}</div>`;
+            });
+            
+            if (dayEvents.length > 3) {
+                eventsHtml += `<div class="small text-muted">+${dayEvents.length - 3} 更多</div>`;
+            }
+            
+            cell.innerHTML = `
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="fw-bold">${day}</span>
+                    ${isToday ? '<span class="badge bg-warning text-dark">今天</span>' : ''}
+                </div>
+                ${eventsHtml}
+            `;
+            
+            grid.appendChild(cell);
+        }
+    }
+    
+    function renderTodayEvents() {
+        const today = new Date();
+        const todayEvents = events.filter(e => {
+            const eventDate = new Date(e.start_time);
+            return eventDate.getFullYear() === today.getFullYear() &&
+                   eventDate.getMonth() === today.getMonth() &&
+                   eventDate.getDate() === today.getDate();
+        });
+        
+        const container = document.getElementById('todayEvents');
+        
+        if (todayEvents.length === 0) {
+            container.innerHTML = `
+                <div class="text-center py-3 text-muted">
+                    <i class="bi bi-calendar-event" style="font-size: 2rem;"></i>
+                    <p class="mt-2 mb-0">暂无今日事件</p>
+                </div>
+            `;
+            return;
+        }
+        
+        let html = '';
+        todayEvents.forEach(event => {
+            const startTime = new Date(event.start_time);
+            const endTime = new Date(event.end_time);
+            const timeStr = startTime.getHours().toString().padStart(2, '0') + ':' + 
+                           startTime.getMinutes().toString().padStart(2, '0') + ' - ' +
+                           endTime.getHours().toString().padStart(2, '0') + ':' +
+                           endTime.getMinutes().toString().padStart(2, '0');
+            
+            const badgeClass = event.is_busy ? 'bg-danger' : 'bg-success';
+            const label = event.is_busy ? '忙碌' : '空闲';
+            
+            html += `
+                <div class="p-2 mb-2 bg-light rounded">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <strong>${event.title}</strong>
+                        <span class="badge ${badgeClass}">${label}</span>
+                    </div>
+                    <div class="small text-muted">${timeStr}</div>
+                </div>
+            `;
+        });
+        
+        container.innerHTML = html;
+    }
+    
+    function calculateFreeTime() {
+        const weekStart = new Date();
+        weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+        weekStart.setHours(0, 0, 0, 0);
+        
+        const weekEnd = new Date(weekStart);
+        weekEnd.setDate(weekEnd.getDate() + 7);
+        
+        let busyMinutes = 0;
+        events.forEach(event => {
+            const eventStart = new Date(event.start_time);
+            const eventEnd = new Date(event.end_time);
+            
+            if (event.is_busy && eventStart < weekEnd && eventEnd > weekStart) {
+                const overlapStart = eventStart > weekStart ? eventStart : weekStart;
+                const overlapEnd = eventEnd < weekEnd ? eventEnd : weekEnd;
+                const minutes = (overlapEnd - overlapStart) / (1000 * 60);
+                busyMinutes += minutes;
+            }
+        });
+        
+        const totalWeekMinutes = 7 * 24 * 60;
+        const freeMinutes = totalWeekMinutes - busyMinutes;
+        const freeHours = Math.round(freeMinutes / 60);
+        const freePercentage = (freeMinutes / totalWeekMinutes) * 100;
+        
+        document.getElementById('freeTimeHours').textContent = freeHours + '小时';
+        
+        const progressBar = document.getElementById('freeTimeProgress');
+        progressBar.style.width = freePercentage + '%';
+        
+        if (freePercentage > 60) {
+            progressBar.className = 'progress-bar bg-success';
+        } else if (freePercentage > 30) {
+            progressBar.className = 'progress-bar bg-warning';
+        } else {
+            progressBar.className = 'progress-bar bg-danger';
+        }
+    }
+    
+    function changeMonth(delta) {
+        currentDate.setMonth(currentDate.getMonth() + delta);
+        loadEvents();
+    }
+    
+    function goToToday() {
+        currentDate = new Date();
+        loadEvents();
+    }
+    
+    async function saveEvent() {
+        const title = document.getElementById('eventTitle').value;
+        const startTime = document.getElementById('eventStart').value;
+        const endTime = document.getElementById('eventEnd').value;
+        const isBusy = document.querySelector('input[name="is_busy"]:checked').value === 'true';
+        
+        if (!title || !startTime || !endTime) {
+            showNotification('请填写完整的事件信息', 'error');
+            return;
+        }
+        
+        try {
+            const response = await fetch('/api/calendar/events', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    title: title,
+                    start_time: startTime,
+                    end_time: endTime,
+                    is_busy: isBusy
+                })
+            });
+            
+            if (response.ok) {
+                bootstrap.Modal.getInstance(document.getElementById('addEventModal')).hide();
+                loadEvents();
+                showNotification('事件已添加！');
+            } else {
+                showNotification('添加失败，请重试', 'error');
+            }
+        } catch (error) {
+            console.error('Failed to save event:', error);
+            showNotification('添加失败，请重试', 'error');
+        }
+    }
+    
+    document.addEventListener('DOMContentLoaded', () => {
+        const now = new Date();
+        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+        const tomorrow = new Date(now);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        
+        document.getElementById('eventStart').value = now.toISOString().slice(0, 16);
+        document.getElementById('eventEnd').value = tomorrow.toISOString().slice(0, 11) + '18:00';
+        
+        loadEvents();
+    });
+</script>
+{% endblock %}
+{% endblock %}

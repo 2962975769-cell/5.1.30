@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}编辑任务 - 家庭任务协作助手{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h4 class="card-title mb-0"><i class="bi bi-pencil"></i> 编辑任务</h4>
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    <div class="mb-4">
+                        <label for="name" class="form-label">任务名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="name" name="name" required value="{{ task.name }}">
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label for="description" class="form-label">任务描述</label>
+                        <textarea class="form-control" id="description" name="description" rows="3">{{ task.description or '' }}</textarea>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-4">
+                            <label for="estimated_time" class="form-label">预估耗时（分钟）</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control" id="estimated_time" name="estimated_time" value="{{ task.estimated_time }}" min="5" step="5">
+                                <span class="input-group-text">分钟</span>
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-6 mb-4">
+                            <label for="priority" class="form-label">优先级</label>
+                            <select class="form-select" id="priority" name="priority">
+                                <option value="1" {% if task.priority == 1 %}selected{% endif %}>低 (1)</option>
+                                <option value="2" {% if task.priority == 2 %}selected{% endif %}>普通 (2)</option>
+                                <option value="3" {% if task.priority == 3 %}selected{% endif %}>高 (3)</option>
+                                <option value="4" {% if task.priority == 4 %}selected{% endif %}>紧急 (4)</option>
+                                <option value="5" {% if task.priority == 5 %}selected{% endif %}>非常紧急 (5)</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-4">
+                            <label for="deadline" class="form-label">截止时间</label>
+                            <input type="datetime-local" class="form-control" id="deadline" name="deadline" 
+                                {% if task.deadline %}value="{{ task.deadline.strftime('%Y-%m-%dT%H:%M') }}"{% endif %}>
+                            <div class="form-text">不设置则无截止时间</div>
+                        </div>
+                    </div>
+                    
+                    <hr class="my-4">
+                    
+                    <div class="mb-4">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="is_recurring" name="is_recurring" 
+                                {% if task.is_recurring %}checked{% endif %}>
+                            <label class="form-check-label" for="is_recurring">
+                                <strong>周期性任务</strong>
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <div class="row recurring-options" style="display: {% if task.is_recurring %}block{% else %}none{% endif %};">
+                        <div class="col-md-6 mb-4">
+                            <label for="recurrence_pattern" class="form-label">重复周期</label>
+                            <select class="form-select" id="recurrence_pattern" name="recurrence_pattern">
+                                <option value="daily" {% if task.recurrence_pattern == 'daily' %}selected{% endif %}>每天</option>
+                                <option value="weekly" {% if task.recurrence_pattern == 'weekly' %}selected{% endif %}>每周</option>
+                                <option value="biweekly" {% if task.recurrence_pattern == 'biweekly' %}selected{% endif %}>每两周</option>
+                                <option value="monthly" {% if task.recurrence_pattern == 'monthly' %}selected{% endif %}>每月</option>
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-6 mb-4">
+                            <label for="recurrence_interval" class="form-label">重复间隔</label>
+                            <div class="input-group">
+                                <span class="input-group-text">每</span>
+                                <input type="number" class="form-control" id="recurrence_interval" name="recurrence_interval" 
+                                    value="{{ task.recurrence_interval or 1 }}" min="1">
+                                <span class="input-group-text" id="intervalUnit">周</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="d-flex gap-3">
+                        <a href="{{ url_for('tasks.list_tasks') }}" class="btn btn-secondary">
+                            <i class="bi bi-x-lg"></i> 取消
+                        </a>
+                        <button type="submit" class="btn btn-primary flex-grow-1">
+                            <i class="bi bi-check-lg"></i> 保存更改
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+    const isRecurring = document.getElementById('is_recurring');
+    const recurringOptions = document.querySelectorAll('.recurring-options');
+    const recurrencePattern = document.getElementById('recurrence_pattern');
+    const intervalUnit = document.getElementById('intervalUnit');
+    
+    function updateRecurringOptions() {
+        const display = isRecurring.checked ? 'block' : 'none';
+        recurringOptions.forEach(el => el.style.display = display);
+    }
+    
+    function updateIntervalUnit() {
+        const units = {
+            'daily': '天',
+            'weekly': '周',
+            'biweekly': '周',
+            'monthly': '月'
+        };
+        intervalUnit.textContent = units[recurrencePattern.value] || '周';
+    }
+    
+    isRecurring.addEventListener('change', updateRecurringOptions);
+    recurrencePattern.addEventListener('change', updateIntervalUnit);
+    
+    updateIntervalUnit();
+</script>
+{% endblock %}
+{% endblock %}

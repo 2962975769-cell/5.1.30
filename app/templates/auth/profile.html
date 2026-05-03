@@ -1,0 +1,359 @@
+{% extends "base.html" %}
+
+{% block title %}个人资料 - 家庭任务协作助手{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-body text-center p-4">
+                <div class="user-avatar mx-auto mb-3" style="width: 100px; height: 100px; font-size: 2.5rem;">
+                    {{ user.username[0].upper() if user.username else 'U' }}
+                </div>
+                <h4>{{ user.username }}</h4>
+                <p class="text-muted">{{ user.email }}</p>
+                
+                {% if user.family %}
+                    <div class="alert alert-success">
+                        <i class="bi bi-people"></i> 
+                        家庭: <strong>{{ user.family.name }}</strong>
+                    </div>
+                {% else %}
+                    <div class="alert alert-warning">
+                        <i class="bi bi-exclamation-triangle"></i> 
+                        尚未加入任何家庭
+                    </div>
+                {% endif %}
+                
+                <div class="d-grid gap-2">
+                    <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-toggle="modal" data-bs-target="#preferencesModal">
+                        <i class="bi bi-gear"></i> 任务偏好设置
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-graph-up"></i> 统计数据</h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-6 mb-3">
+                        <div class="display-6 text-primary" id="statCompleted">0</div>
+                        <small class="text-muted">已完成任务</small>
+                    </div>
+                    <div class="col-6 mb-3">
+                        <div class="display-6 text-success" id="statRate">0%</div>
+                        <small class="text-muted">完成率</small>
+                    </div>
+                    <div class="col-6">
+                        <div class="display-6 text-warning" id="statPending">0</div>
+                        <small class="text-muted">待完成任务</small>
+                    </div>
+                    <div class="col-6">
+                        <div class="display-6 text-info" id="statHours">0h</div>
+                        <small class="text-muted">累计耗时</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-8">
+        {% if not user.family %}
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-people"></i> 加入或创建家庭</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6 mb-4">
+                        <div class="card bg-light">
+                            <div class="card-body text-center">
+                                <i class="bi bi-plus-circle" style="font-size: 3rem; color: var(--primary-color);"></i>
+                                <h5 class="mt-3">创建新家庭</h5>
+                                <p class="text-muted small mb-3">创建一个新家庭，邀请其他成员加入</p>
+                                <a href="{{ url_for('auth.register') }}" class="btn btn-primary">
+                                    创建家庭
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <div class="card bg-light">
+                            <div class="card-body">
+                                <h5 class="mb-3"><i class="bi bi-key"></i> 使用邀请码加入</h5>
+                                <form method="POST" action="{{ url_for('auth.join_family') }}">
+                                    <div class="mb-3">
+                                        <input type="text" class="form-control" name="invite_code" placeholder="输入6位邀请码" maxlength="6" required>
+                                    </div>
+                                    <button type="submit" class="btn btn-outline-primary w-100">
+                                        <i class="bi bi-arrow-right-circle"></i> 加入家庭
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0"><i class="bi bi-people"></i> 家庭成员</h5>
+                <span class="badge bg-primary">{{ user.family.members.count() }} 位成员</span>
+            </div>
+            <div class="card-body" id="membersList">
+                <div class="text-center py-4">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">加载中...</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-share"></i> 分享邀请</h5>
+            </div>
+            <div class="card-body">
+                <div class="input-group mb-3">
+                    <span class="input-group-text">邀请码</span>
+                    <input type="text" class="form-control" value="{{ user.family.invite_code }}" readonly id="inviteCodeInput">
+                    <button class="btn btn-outline-primary" type="button" onclick="copyInviteCode()">
+                        <i class="bi bi-clipboard"></i> 复制
+                    </button>
+                </div>
+                <p class="text-muted small">
+                    将邀请码分享给家人或室友，他们可以在注册时输入此码加入家庭
+                </p>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="modal fade" id="preferencesModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-gear"></i> 任务偏好设置</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-4">设置您对不同类型任务的偏好程度，系统在分配任务时会参考您的偏好</p>
+                
+                <div class="mb-4">
+                    <label class="form-label">洗碗</label>
+                    <input type="range" class="form-range preference-slider" data-type="dishwashing" min="-2" max="2" value="0">
+                    <div class="d-flex justify-content-between small text-muted">
+                        <span>非常不喜欢</span>
+                        <span>无所谓</span>
+                        <span>非常喜欢</span>
+                    </div>
+                </div>
+                
+                <div class="mb-4">
+                    <label class="form-label">倒垃圾</label>
+                    <input type="range" class="form-range preference-slider" data-type="trash" min="-2" max="2" value="0">
+                    <div class="d-flex justify-content-between small text-muted">
+                        <span>非常不喜欢</span>
+                        <span>无所谓</span>
+                        <span>非常喜欢</span>
+                    </div>
+                </div>
+                
+                <div class="mb-4">
+                    <label class="form-label">打扫清洁</label>
+                    <input type="range" class="form-range preference-slider" data-type="cleaning" min="-2" max="2" value="0">
+                    <div class="d-flex justify-content-between small text-muted">
+                        <span>非常不喜欢</span>
+                        <span>无所谓</span>
+                        <span>非常喜欢</span>
+                    </div>
+                </div>
+                
+                <div class="mb-4">
+                    <label class="form-label">洗衣</label>
+                    <input type="range" class="form-range preference-slider" data-type="laundry" min="-2" max="2" value="0">
+                    <div class="d-flex justify-content-between small text-muted">
+                        <span>非常不喜欢</span>
+                        <span>无所谓</span>
+                        <span>非常喜欢</span>
+                    </div>
+                </div>
+                
+                <div class="mb-4">
+                    <label class="form-label">购物</label>
+                    <input type="range" class="form-range preference-slider" data-type="shopping" min="-2" max="2" value="0">
+                    <div class="d-flex justify-content-between small text-muted">
+                        <span>非常不喜欢</span>
+                        <span>无所谓</span>
+                        <span>非常喜欢</span>
+                    </div>
+                </div>
+                
+                <div class="mb-4">
+                    <label class="form-label">做饭</label>
+                    <input type="range" class="form-range preference-slider" data-type="cooking" min="-2" max="2" value="0">
+                    <div class="d-flex justify-content-between small text-muted">
+                        <span>非常不喜欢</span>
+                        <span>无所谓</span>
+                        <span>非常喜欢</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="savePreferences()">保存设置</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+    function copyInviteCode() {
+        const input = document.getElementById('inviteCodeInput');
+        input.select();
+        document.execCommand('copy');
+        
+        const btn = event.target.closest('button');
+        const originalHtml = btn.innerHTML;
+        btn.innerHTML = '<i class="bi bi-check"></i> 已复制';
+        btn.classList.remove('btn-outline-primary');
+        btn.classList.add('btn-success');
+        
+        setTimeout(() => {
+            btn.innerHTML = originalHtml;
+            btn.classList.remove('btn-success');
+            btn.classList.add('btn-outline-primary');
+        }, 2000);
+    }
+    
+    async function loadPreferences() {
+        try {
+            const response = await fetch('/api/preferences');
+            const prefs = await response.json();
+            
+            const sliders = document.querySelectorAll('.preference-slider');
+            sliders.forEach(slider => {
+                const type = slider.dataset.type;
+                const pref = prefs.find(p => p.task_type === type);
+                if (pref) {
+                    slider.value = pref.preference_level;
+                }
+            });
+        } catch (error) {
+            console.error('Failed to load preferences:', error);
+        }
+    }
+    
+    async function savePreferences() {
+        const sliders = document.querySelectorAll('.preference-slider');
+        
+        for (const slider of sliders) {
+            const taskType = slider.dataset.type;
+            const preferenceLevel = parseInt(slider.value);
+            
+            try {
+                await fetch('/api/preferences', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        task_type: taskType,
+                        preference_level: preferenceLevel
+                    })
+                });
+            } catch (error) {
+                console.error('Failed to save preference:', error);
+            }
+        }
+        
+        bootstrap.Modal.getInstance(document.getElementById('preferencesModal')).hide();
+        showNotification('偏好设置已保存！');
+    }
+    
+    async function loadStats() {
+        try {
+            const response = await fetch('/api/assignments?status=all');
+            const assignments = await response.json();
+            
+            const myAssignments = assignments.filter(a => a.user_id === {{ user.id }});
+            
+            const completed = myAssignments.filter(a => a.status === 'completed').length;
+            const pending = myAssignments.filter(a => a.status === 'assigned').length;
+            const totalForRate = myAssignments.filter(a => a.status !== 'pending').length;
+            const rate = totalForRate > 0 ? Math.round((completed / totalForRate) * 100) : 100;
+            const totalTime = myAssignments
+                .filter(a => a.status === 'completed')
+                .reduce((sum, a) => sum + (a.task?.estimated_time || 0), 0);
+            
+            document.getElementById('statCompleted').textContent = completed;
+            document.getElementById('statPending').textContent = pending;
+            document.getElementById('statRate').textContent = rate + '%';
+            document.getElementById('statHours').textContent = Math.round(totalTime / 60) + 'h';
+        } catch (error) {
+            console.error('Failed to load stats:', error);
+        }
+    }
+    
+    document.addEventListener('DOMContentLoaded', () => {
+        const preferencesModal = document.getElementById('preferencesModal');
+        if (preferencesModal) {
+            preferencesModal.addEventListener('show.bs.modal', loadPreferences);
+        }
+        
+        loadStats();
+        
+        {% if user.family %}
+        loadMembers();
+        {% endif %}
+    });
+    
+    async function loadMembers() {
+        try {
+            const response = await fetch('/api/fairness/dashboard');
+            const data = await response.json();
+            
+            const membersList = document.getElementById('membersList');
+            let html = '<div class="row">';
+            
+            data.members.forEach(member => {
+                const workload = data.workload_data.find(w => w.name === member.username);
+                const completion = data.completion_rates.find(c => c.name === member.username);
+                
+                html += `
+                    <div class="col-md-6 mb-3">
+                        <div class="d-flex align-items-center p-3 bg-light rounded">
+                            <div class="user-avatar me-3" style="width: 48px; height: 48px;">
+                                ${member.username[0].toUpperCase()}
+                            </div>
+                            <div class="flex-grow-1">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <strong>${member.username}</strong>
+                                    ${member.is_admin ? '<span class="badge bg-primary">管理员</span>' : ''}
+                                </div>
+                                <div class="small text-muted mt-1">
+                                    完成率: ${completion ? completion.rate.toFixed(0) : 0}% | 
+                                    累计: ${workload ? workload.total_time : 0}分钟
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += '</div>';
+            membersList.innerHTML = html;
+        } catch (error) {
+            console.error('Failed to load members:', error);
+        }
+    }
+</script>
+{% endblock %}
+{% endblock %}

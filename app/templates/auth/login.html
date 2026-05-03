@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}登录 - 家庭任务协作助手{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 col-lg-4">
+            <div class="text-center mb-4">
+                <i class="bi bi-house-check" style="font-size: 4rem; color: var(--primary-color);"></i>
+                <h1 class="mt-3">家庭任务协作助手</h1>
+                <p class="text-muted">公平分配，高效协作</p>
+            </div>
+            
+            <div class="card">
+                <div class="card-body p-4">
+                    <h3 class="card-title text-center mb-4">登录</h3>
+                    
+                    <form method="POST">
+                        <div class="mb-3">
+                            <label for="username" class="form-label">用户名</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-person"></i></span>
+                                <input type="text" class="form-control" id="username" name="username" required autofocus>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="password" class="form-label">密码</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                                <input type="password" class="form-control" id="password" name="password" required>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3 form-check">
+                            <input type="checkbox" class="form-check-input" id="remember" name="remember">
+                            <label class="form-check-label" for="remember">记住我</label>
+                        </div>
+                        
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="bi bi-box-arrow-in-right"></i> 登录
+                        </button>
+                    </form>
+                    
+                    <hr class="my-4">
+                    
+                    <div class="text-center">
+                        <p class="text-muted mb-2">还没有账号？</p>
+                        <a href="{{ url_for('auth.register') }}" class="btn btn-outline-primary">
+                            <i class="bi bi-person-plus"></i> 注册新账号
+                        </a>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card mt-4">
+                <div class="card-body text-center">
+                    <h5 class="card-title">功能亮点</h5>
+                    <div class="row text-start mt-3">
+                        <div class="col-6 mb-2">
+                            <i class="bi bi-check-circle text-success"></i> 智能任务分配
+                        </div>
+                        <div class="col-6 mb-2">
+                            <i class="bi bi-check-circle text-success"></i> 公平指数追踪
+                        </div>
+                        <div class="col-6 mb-2">
+                            <i class="bi bi-check-circle text-success"></i> 实时消息沟通
+                        </div>
+                        <div class="col-6 mb-2">
+                            <i class="bi bi-check-circle text-success"></i> 共享日历同步
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
