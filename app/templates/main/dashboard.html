@@ -1,0 +1,383 @@
+{% extends "base.html" %}
+
+{% block title %}仪表盘 - 家庭任务协作助手{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="stat-card">
+            <p class="stat-label"><i class="bi bi-list-task me-2"></i>总任务数</p>
+            <p class="stat-value" id="statTotal">{{ stats.total_tasks }}</p>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="stat-card" style="background: linear-gradient(135deg, #22c55e, #16a34a);">
+            <p class="stat-label"><i class="bi bi-check-circle me-2"></i>已完成</p>
+            <p class="stat-value" id="statCompleted">{{ stats.completed_tasks }}</p>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="stat-card" style="background: linear-gradient(135deg, #f59e0b, #d97706);">
+            <p class="stat-label"><i class="bi bi-hourglass-split me-2"></i>待完成</p>
+            <p class="stat-value" id="statPending">{{ stats.pending_tasks }}</p>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="stat-card" style="background: linear-gradient(135deg, #8b5cf6, #7c3aed);">
+            <p class="stat-label"><i class="bi bi-bar-chart me-2"></i>公平指数</p>
+            <p class="stat-value" id="statFairness">{{ "%.1f"|format(stats.fairness_index * 100) }}%</p>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0"><i class="bi bi-list-check"></i> 我的待办任务</h5>
+                <div>
+                    <button class="btn btn-sm btn-outline-primary" onclick="location.reload()">
+                        <i class="bi bi-arrow-clockwise"></i> 刷新
+                    </button>
+                </div>
+            </div>
+            <div class="card-body" id="myTasksList">
+                {% if my_tasks %}
+                    {% for assignment in my_tasks %}
+                        {% set task = assignment.task %}
+                        <div class="task-card {% if task.get_urgency_score() >= 4 %}urgent{% endif %}">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div class="flex-grow-1">
+                                    <h6 class="mb-1">
+                                        {{ task.name }}
+                                        {% if task.get_urgency_score() >= 4 %}
+                                            <span class="badge bg-danger ms-2">紧急</span>
+                                        {% endif %}
+                                    </h6>
+                                    <p class="text-muted small mb-1">{{ task.description or '暂无描述' }}</p>
+                                    <div class="d-flex gap-3 small">
+                                        <span class="text-muted">
+                                            <i class="bi bi-clock"></i> {{ task.estimated_time }}分钟
+                                        </span>
+                                        {% if task.deadline %}
+                                        <span class="text-muted">
+                                            <i class="bi bi-calendar"></i> {{ task.deadline.strftime('%Y-%m-%d %H:%M') }}
+                                        </span>
+                                        {% endif %}
+                                        <span class="priority-badge priority-{{ 'high' if task.priority >= 3 else 'medium' if task.priority >= 2 else 'low' }}">
+                                            优先级 {{ task.priority }}
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="ms-3 d-flex flex-column gap-2">
+                                    <form method="POST" action="{{ url_for('tasks.complete_task', assignment_id=assignment.id) }}" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-success" title="标记完成">
+                                            <i class="bi bi-check-lg"></i>
+                                        </button>
+                                    </form>
+                                    {% if not assignment.is_exchangeable %}
+                                    <form method="POST" action="{{ url_for('tasks.request_exchange', assignment_id=assignment.id) }}" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-warning" title="发布交换">
+                                            <i class="bi bi-arrow-left-right"></i>
+                                        </button>
+                                    </form>
+                                    {% else %}
+                                    <span class="badge bg-warning">交换中</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-center py-5">
+                        <i class="bi bi-check2-circle" style="font-size: 4rem; color: #22c55e;"></i>
+                        <h5 class="mt-3 text-muted">太棒了！没有待办任务</h5>
+                        <p class="text-muted">所有任务都已完成，或者还没有分配任务</p>
+                        <a href="{{ url_for('tasks.create_task') }}" class="btn btn-primary mt-2">
+                            <i class="bi bi-plus-circle"></i> 创建新任务
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-arrow-left-right"></i> 待处理的交换请求</h5>
+            </div>
+            <div class="card-body" id="exchangeRequests">
+                <div class="text-center py-3">
+                    <div class="spinner-border spinner-border-sm text-primary" role="status">
+                        <span class="visually-hidden">加载中...</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-bar-chart-steps"></i> 公平指数</h5>
+            </div>
+            <div class="card-body">
+                <div class="text-center mb-4">
+                    <div id="fairnessGauge" style="width: 100%; height: 200px;"></div>
+                </div>
+                <div class="fairness-meter mb-3">
+                    <div class="fill" style="width: {{ stats.fairness_index * 100 }}%;"></div>
+                </div>
+                <div class="d-flex justify-content-between small text-muted">
+                    <span>不公平</span>
+                    <span>完全公平</span>
+                </div>
+                <hr>
+                <button class="btn btn-outline-primary w-100" onclick="calculateFairness()">
+                    <i class="bi bi-calculator"></i> 重新计算公平指数
+                </button>
+            </div>
+        </div>
+        
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0"><i class="bi bi-chat-dots"></i> 最新消息</h5>
+                <a href="{{ url_for('chat.index') }}" class="btn btn-sm btn-outline-primary">
+                    查看全部
+                </a>
+            </div>
+            <div class="card-body p-0">
+                <div class="chat-messages" style="max-height: 300px;" id="recentMessages">
+                    {% for msg in recent_messages %}
+                        <div class="chat-message {% if msg.sender_id == current_user.id %}sent{% endif %}">
+                            <div class="user-avatar" style="width: 32px; height: 32px; font-size: 0.7rem; flex-shrink: 0;">
+                                {{ msg.sender.username[0].upper() if msg.sender else '?' }}
+                            </div>
+                            <div class="message-content">
+                                <div class="small fw-bold mb-1">{{ msg.sender.username if msg.sender else '未知' }}</div>
+                                <div>{{ msg.content }}</div>
+                                <div class="small text-muted mt-1" style="opacity: 0.7;">
+                                    {{ msg.created_at.strftime('%H:%M') }}
+                                </div>
+                            </div>
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4 text-muted">
+                            <i class="bi bi-chat-dots" style="font-size: 2rem;"></i>
+                            <p class="mt-2">暂无消息</p>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-lightning"></i> 快捷操作</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="{{ url_for('tasks.create_task') }}" class="btn btn-primary">
+                        <i class="bi bi-plus-circle"></i> 创建新任务
+                    </a>
+                    <a href="{{ url_for('tasks.auto_assign_all') }}" class="btn btn-outline-primary">
+                        <i class="bi bi-magic"></i> 智能分配所有任务
+                    </a>
+                    <a href="{{ url_for('main.calendar') }}" class="btn btn-outline-secondary">
+                        <i class="bi bi-calendar-plus"></i> 同步日历
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+    let fairnessChart;
+    
+    function initFairnessGauge() {
+        const chartDom = document.getElementById('fairnessGauge');
+        fairnessChart = echarts.init(chartDom);
+        
+        const option = {
+            series: [{
+                type: 'gauge',
+                startAngle: 180,
+                endAngle: 0,
+                min: 0,
+                max: 1,
+                splitNumber: 5,
+                itemStyle: {
+                    color: {
+                        type: 'linear',
+                        x: 0, y: 0, x2: 1, y2: 0,
+                        colorStops: [
+                            { offset: 0, color: '#ef4444' },
+                            { offset: 0.5, color: '#f59e0b' },
+                            { offset: 1, color: '#22c55e' }
+                        ]
+                    }
+                },
+                progress: {
+                    show: true,
+                    width: 18
+                },
+                pointer: {
+                    show: false
+                },
+                axisLine: {
+                    lineStyle: {
+                        width: 18,
+                        color: [[1, '#e5e7eb']]
+                    }
+                },
+                axisTick: {
+                    show: false
+                },
+                splitLine: {
+                    show: false
+                },
+                axisLabel: {
+                    show: false
+                },
+                title: {
+                    show: false
+                },
+                detail: {
+                    valueAnimation: true,
+                    offsetCenter: [0, '0%'],
+                    fontSize: 32,
+                    fontWeight: 'bold',
+                    formatter: function(value) {
+                        return Math.round(value * 100) + '%';
+                    },
+                    color: '#374151'
+                },
+                data: [{
+                    value: {{ stats.fairness_index }},
+                    name: '公平指数'
+                }]
+            }]
+        };
+        
+        fairnessChart.setOption(option);
+        
+        window.addEventListener('resize', () => {
+            fairnessChart.resize();
+        });
+    }
+    
+    async function loadExchangeRequests() {
+        try {
+            const response = await fetch('/api/exchanges/pending');
+            const exchanges = await response.json();
+            
+            const container = document.getElementById('exchangeRequests');
+            
+            if (exchanges.length === 0) {
+                container.innerHTML = '<div class="text-center py-3 text-muted"><i class="bi bi-check2-circle"></i> 暂无待处理的交换请求</div>';
+                return;
+            }
+            
+            let html = '';
+            exchanges.forEach(exchange => {
+                if (exchange.from_user && exchange.from_user.id === {{ current_user.id }}) {
+                    return;
+                }
+                
+                html += `
+                    <div class="exchange-request">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="fw-bold">${exchange.from_user?.username || '用户'} 想要交换</div>
+                                <div class="small text-muted">
+                                    <i class="bi bi-list-task"></i> ${exchange.task?.name || '任务'}
+                                </div>
+                                <div class="small text-muted">
+                                    预估时间: ${exchange.task?.estimated_time || 0}分钟
+                                </div>
+                            </div>
+                            <button class="btn btn-sm btn-primary" onclick="acceptExchange(${exchange.exchange_id})">
+                                <i class="bi bi-check-lg"></i> 接受
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = html || '<div class="text-center py-3 text-muted"><i class="bi bi-check2-circle"></i> 暂无待处理的交换请求</div>';
+        } catch (error) {
+            console.error('Failed to load exchange requests:', error);
+        }
+    }
+    
+    async function acceptExchange(exchangeId) {
+        try {
+            const response = await fetch(`/api/exchanges/${exchangeId}/accept`, {
+                method: 'POST'
+            });
+            
+            const result = await response.json();
+            
+            if (result.success) {
+                showNotification('交换成功！任务已分配给您。');
+                loadExchangeRequests();
+                location.reload();
+            } else {
+                showNotification(result.error || '交换失败', 'error');
+            }
+        } catch (error) {
+            console.error('Failed to accept exchange:', error);
+            showNotification('交换失败，请重试', 'error');
+        }
+    }
+    
+    async function calculateFairness() {
+        try {
+            const response = await fetch('/api/fairness/calculate', {
+                method: 'POST'
+            });
+            
+            const result = await response.json();
+            
+            if (fairnessChart) {
+                fairnessChart.setOption({
+                    series: [{
+                        data: [{ value: result.fairness_index }]
+                    }]
+                });
+            }
+            
+            const meterFill = document.querySelector('.fairness-meter .fill');
+            if (meterFill) {
+                meterFill.style.width = (result.fairness_index * 100) + '%';
+            }
+            
+            const statFairness = document.getElementById('statFairness');
+            if (statFairness) {
+                statFairness.textContent = Math.round(result.fairness_index * 100) + '%';
+            }
+            
+            showNotification('公平指数已更新！');
+        } catch (error) {
+            console.error('Failed to calculate fairness:', error);
+        }
+    }
+    
+    document.addEventListener('DOMContentLoaded', () => {
+        initFairnessGauge();
+        loadExchangeRequests();
+    });
+    
+    if (socket) {
+        socket.on('exchange_requested', (data) => {
+            loadExchangeRequests();
+        });
+        
+        socket.on('exchange_accepted', (data) => {
+            loadExchangeRequests();
+        });
+    }
+</script>
+{% endblock %}
+{% endblock %}
