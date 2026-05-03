@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+
+{% block title %}任务管理 - 家庭任务协作助手{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3><i class="bi bi-list-task"></i> 任务管理</h3>
+    <div>
+        <a href="{{ url_for('tasks.auto_assign_all') }}" class="btn btn-outline-primary me-2">
+            <i class="bi bi-magic"></i> 智能分配
+        </a>
+        <a href="{{ url_for('tasks.create_task') }}" class="btn btn-primary">
+            <i class="bi bi-plus-circle"></i> 新建任务
+        </a>
+    </div>
+</div>
+
+<ul class="nav nav-tabs mb-4" id="taskTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="all-tab" data-bs-toggle="tab" data-bs-target="#all" type="button">
+            全部任务
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="available-tab" data-bs-toggle="tab" data-bs-target="#available" type="button">
+            可认领
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="assigned-tab" data-bs-toggle="tab" data-bs-target="#assigned" type="button">
+            已分配
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="completed-tab" data-bs-toggle="tab" data-bs-target="#completed" type="button">
+            已完成
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="taskTabContent">
+    <div class="tab-pane fade show active" id="all" role="tabpanel">
+        {% if tasks %}
+            {% for task in tasks %}
+                {% set is_mine = task.id in my_task_ids %}
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div class="flex-grow-1">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <h5 class="card-title mb-0">{{ task.name }}</h5>
+                                    {% if task.is_recurring %}
+                                        <span class="badge bg-info">
+                                            <i class="bi bi-arrow-repeat"></i> 周期性
+                                        </span>
+                                    {% endif %}
+                                    <span class="priority-badge priority-{{ 'high' if task.priority >= 3 else 'medium' if task.priority >= 2 else 'low' }}">
+                                        优先级 {{ task.priority }}
+                                    </span>
+                                    {% if task.get_urgency_score() >= 4 %}
+                                        <span class="badge bg-danger">紧急</span>
+                                    {% endif %}
+                                </div>
+                                
+                                <p class="text-muted mb-2">{{ task.description or '暂无描述' }}</p>
+                                
+                                <div class="d-flex flex-wrap gap-3 small">
+                                    <span class="text-muted">
+                                        <i class="bi bi-clock"></i> 预估 {{ task.estimated_time }} 分钟
+                                    </span>
+                                    {% if task.deadline %}
+                                    <span class="text-muted">
+                                        <i class="bi bi-calendar"></i> 截止: {{ task.deadline.strftime('%Y-%m-%d %H:%M') }}
+                                    </span>
+                                    {% endif %}
+                                    {% if task.is_recurring %}
+                                    <span class="text-muted">
+                                        <i class="bi bi-arrow-repeat"></i> 周期: {{ task.recurrence_pattern }} (每{{ task.recurrence_interval }}次)
+                                    </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            
+                            <div class="ms-3">
+                                <div class="dropdown">
+                                    <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                                        操作
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end">
+                                        <li>
+                                            <a class="dropdown-item" href="{{ url_for('tasks.edit_task', task_id=task.id) }}">
+                                                <i class="bi bi-pencil"></i> 编辑
+                                            </a>
+                                        </li>
+                                        {% if not is_mine %}
+                                            {% set assigned = task.assignments.filter_by(status='assigned').first() %}
+                                            {% if not assigned %}
+                                            <li>
+                                                <form method="POST" action="{{ url_for('tasks.claim_task', task_id=task.id) }}" class="d-inline">
+                                                    <button type="submit" class="dropdown-item">
+                                                        <i class="bi bi-hand-index"></i> 认领任务
+                                                    </button>
+                                                </form>
+                                            </li>
+                                            {% else %}
+                                            <li>
+                                                <span class="dropdown-item text-muted">
+                                                    已分配给: {{ assigned.user.username }}
+                                                </span>
+                                            </li>
+                                            {% endif %}
+                                        {% else %}
+                                            {% set my_assignment = task.assignments.filter_by(user_id=current_user.id, status='assigned').first() %}
+                                            {% if my_assignment %}
+                                            <li>
+                                                <form method="POST" action="{{ url_for('tasks.request_exchange', assignment_id=my_assignment.id) }}" class="d-inline">
+                                                    <button type="submit" class="dropdown-item">
+                                                        <i class="bi bi-arrow-left-right"></i> 发布交换
+                                                    </button>
+                                                </form>
+                                            </li>
+                                            <li>
+                                                <form method="POST" action="{{ url_for('tasks.complete_task', assignment_id=my_assignment.id) }}" class="d-inline">
+                                                    <button type="submit" class="dropdown-item">
+                                                        <i class="bi bi-check-lg"></i> 标记完成
+                                                    </button>
+                                                </form>
+                                            </li>
+                                            {% endif %}
+                                        {% endif %}
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li>
+                                            <form method="POST" action="{{ url_for('tasks.delete_task', task_id=task.id) }}" class="d-inline" onsubmit="return confirm('确定要删除此任务吗？')">
+                                                <button type="submit" class="dropdown-item text-danger">
+                                                    <i class="bi bi-trash"></i> 删除
+                                                </button>
+                                            </form>
+                                        </li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        {% else %}
+            <div class="text-center py-5">
+                <i class="bi bi-list-task" style="font-size: 4rem; color: #9ca3af;"></i>
+                <h5 class="mt-3 text-muted">暂无任务</h5>
+                <p class="text-muted">点击"新建任务"按钮创建第一个任务</p>
+                <a href="{{ url_for('tasks.create_task') }}" class="btn btn-primary mt-2">
+                    <i class="bi bi-plus-circle"></i> 创建新任务
+                </a>
+            </div>
+        {% endif %}
+    </div>
+    
+    <div class="tab-pane fade" id="available" role="tabpanel">
+        <div id="availableTasks">
+            <div class="text-center py-4">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">加载中...</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="tab-pane fade" id="assigned" role="tabpanel">
+        <div id="assignedTasks">
+            <div class="text-center py-4">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">加载中...</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="tab-pane fade" id="completed" role="tabpanel">
+        <div id="completedTasks">
+            <div class="text-center py-4">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">加载中...</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+    async function loadTasksByStatus(status, containerId) {
+        try {
+            let url = '/api/assignments';
+            if (status === 'available') {
+                url = '/api/tasks?status=unassigned';
+            } else {
+                url += `?status=${status}`;
+            }
+            
+            const response = await fetch(url);
+            const data = await response.json();
+            const container = document.getElementById(containerId);
+            
+            if (status === 'available') {
+                if (data.length === 0) {
+                    container.innerHTML = '<div class="text-center py-5 text-muted"><i class="bi bi-check2-circle" style="font-size: 3rem;"></i><p class="mt-2">暂无可认领的任务</p></div>';
+                    return;
+                }
+                
+                let html = '';
+                data.forEach(task => {
+                    html += `
+                        <div class="card mb-3">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <h5 class="card-title">${task.name}</h5>
+                                        <p class="text-muted small mb-1">${task.description || '暂无描述'}</p>
+                                        <div class="small text-muted">
+                                            <i class="bi bi-clock"></i> ${task.estimated_time}分钟 | 
+                                            优先级 ${task.priority}
+                                            ${task.deadline ? '| 截止: ' + new Date(task.deadline).toLocaleString() : ''}
+                                        </div>
+                                    </div>
+                                    <form method="POST" action="/tasks/${task.id}/claim">
+                                        <button type="submit" class="btn btn-primary">
+                                            <i class="bi bi-hand-index"></i> 认领
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                container.innerHTML = html;
+            } else {
+                if (data.length === 0) {
+                    container.innerHTML = '<div class="text-center py-5 text-muted"><i class="bi bi-check2-circle" style="font-size: 3rem;"></i><p class="mt-2">暂无' + (status === 'completed' ? '已完成' : '已分配') + '的任务</p></div>';
+                    return;
+                }
+                
+                let html = '';
+                data.forEach(assignment => {
+                    const task = assignment.task;
+                    const user = assignment.user;
+                    
+                    html += `
+                        <div class="card mb-3 ${status === 'completed' ? 'border-success' : ''}">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <h5 class="card-title">${task.name}</h5>
+                                        <p class="text-muted small mb-1">${task.description || '暂无描述'}</p>
+                                        <div class="small text-muted">
+                                            <i class="bi bi-person"></i> ${user?.username || '未知用户'}
+                                            ${status === 'completed' && assignment.completed_at ? '| 完成于: ' + new Date(assignment.completed_at).toLocaleString() : ''}
+                                        </div>
+                                    </div>
+                                    ${status === 'completed' ? '<span class="badge bg-success"><i class="bi bi-check-circle"></i> 已完成</span>' : ''}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                container.innerHTML = html;
+            }
+        } catch (error) {
+            console.error('Failed to load tasks:', error);
+        }
+    }
+    
+    document.addEventListener('DOMContentLoaded', () => {
+        const availableTab = document.getElementById('available-tab');
+        const assignedTab = document.getElementById('assigned-tab');
+        const completedTab = document.getElementById('completed-tab');
+        
+        if (availableTab) {
+            availableTab.addEventListener('shown.bs.tab', () => {
+                loadTasksByStatus('available', 'availableTasks');
+            });
+        }
+        
+        if (assignedTab) {
+            assignedTab.addEventListener('shown.bs.tab', () => {
+                loadTasksByStatus('assigned', 'assignedTasks');
+            });
+        }
+        
+        if (completedTab) {
+            completedTab.addEventListener('shown.bs.tab', () => {
+                loadTasksByStatus('completed', 'completedTasks');
+            });
+        }
+    });
+</script>
+{% endblock %}
+{% endblock %}

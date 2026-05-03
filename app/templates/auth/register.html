@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block title %}注册 - 家庭任务协作助手{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="text-center mb-4">
+                <i class="bi bi-house-check" style="font-size: 3rem; color: var(--primary-color);"></i>
+                <h2 class="mt-2">创建账号</h2>
+                <p class="text-muted">加入或创建一个家庭，开始协作</p>
+            </div>
+            
+            <div class="card">
+                <div class="card-body p-4">
+                    <form method="POST">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="username" class="form-label">用户名 *</label>
+                                <input type="text" class="form-control" id="username" name="username" required>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="email" class="form-label">邮箱 *</label>
+                                <input type="email" class="form-control" id="email" name="email" required>
+                            </div>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="password" class="form-label">密码 *</label>
+                                <input type="password" class="form-control" id="password" name="password" required>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="confirm_password" class="form-label">确认密码 *</label>
+                                <input type="password" class="form-control" id="confirm_password" name="confirm_password" required>
+                            </div>
+                        </div>
+                        
+                        <hr class="my-4">
+                        
+                        <h5 class="mb-3">家庭信息</h5>
+                        
+                        <div class="alert alert-info small">
+                            <i class="bi bi-info-circle"></i> 您可以创建一个新家庭，或使用邀请码加入已有家庭
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="family_name" class="form-label">创建新家庭（家庭名称）</label>
+                            <input type="text" class="form-control" id="family_name" name="family_name" placeholder="例如：温馨小家">
+                            <div class="form-text">创建家庭后，您将成为家庭管理员</div>
+                        </div>
+                        
+                        <div class="text-center my-3">
+                            <span class="text-muted">或</span>
+                        </div>
+                        
+                        <div class="mb-4">
+                            <label for="invite_code" class="form-label">使用邀请码加入</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-key"></i></span>
+                                <input type="text" class="form-control" id="invite_code" name="invite_code" placeholder="输入6位邀请码" maxlength="6">
+                            </div>
+                        </div>
+                        
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="bi bi-person-plus"></i> 注册账号
+                        </button>
+                    </form>
+                    
+                    <hr class="my-4">
+                    
+                    <div class="text-center">
+                        <p class="text-muted mb-2">已有账号？</p>
+                        <a href="{{ url_for('auth.login') }}" class="btn btn-outline-secondary">
+                            <i class="bi bi-box-arrow-in-right"></i> 立即登录
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
